@@ -206,6 +206,29 @@ class BotService : AccessibilityService() {
     private fun findExact(r: AccessibilityNodeInfo?, vararg words: String): AccessibilityNodeInfo? =
         Ax.first(r) { val l = Ax.label(it); words.any { w -> l == w } }
 
+    /** Bouton « Commencer · $0.0024 » (le libellé contient aussi le prix) */
+    private fun findStart(r: AccessibilityNodeInfo?): AccessibilityNodeInfo? =
+        Ax.first(r) { val l = Ax.label(it); l.startsWith("commencer") && l.length < 40 && Ax.clickableAncestor(it) != null }
+
+    /** Déduit réseau + type de tâche d'un texte de panneau */
+    private fun detect(t0: String): Pair<String, String>? {
+        val t = t0.lowercase()
+        val plat = when {
+            t.contains("tiktok") || t.contains("tik tok") -> "tiktok"
+            t.contains("instagram") -> "instagram"
+            t.contains("youtube") -> "youtube"
+            t.contains("snapchat") -> "snapchat"
+            else -> return null
+        }
+        val kind = when {
+            Regex("(commentaire|comment)").containsMatchIn(t) -> "comment"
+            Regex("(suivez|suivre|abonn|follow|subscribe)").containsMatchIn(t) -> "subscribe"
+            Regex("(j'aime|aimez|like)").containsMatchIn(t) -> "like"
+            else -> "subscribe"
+        }
+        return Pair(plat, kind)
+    }
+
     private fun back() { performGlobalAction(GLOBAL_ACTION_BACK) }
 
     // ---------------------------------------------------------------- capture d'écran → galerie
@@ -320,8 +343,20 @@ class BotService : AccessibilityService() {
         // tâche suivante / en cours déjà affichée
         findLabel(r, Regex("^(tache suivante|afficher d'autres taches)"))?.let { click(it); sleep(500); return }
 
+        // tâche en cours déjà commencée : on la continue d'abord
+        if (findStart(r) == null) {
+            val cont = findExact(r, "continuer")
+            if (cont != null && Ax.subtreeText(r).lowercase().contains("tache en cours")) {
+                status("tâche en cours → Continuer")
+                click(cont); sleep(1200)
+                val rr = root()
+                val d = detect(Ax.subtreeText(rr ?: return))
+                if (d != null && !(d.first == "tiktok" && d.second == "like")) doTask(d.first, d.second) else { cancelTask() }
+                return
+            }
+        }
         // détail d'une tâche déjà ouvert : bouton « Commencer »
-        val start = findExact(r, "commencer")
+        val start = findStart(r)
         var cardPlat = ""; var cardKind = ""
         if (start == null) {
             val cards = parseCards(r).filter { allowed(it) }.sortedByDescending { it.price }
@@ -334,14 +369,15 @@ class BotService : AccessibilityService() {
             status("tâche " + c.plat + " " + c.kind + " $" + c.price)
             for (i in 0 until 3) { click(c.node); sleep(60) }
             cardPlat = c.plat; cardKind = c.kind
-            if (waitFor(4000) { findExact(root(), "commencer") } == null) return
+            if (waitFor(4000) { findStart(root()) } == null) return
         }
         val r2 = root()
         val panelText = Ax.subtreeText(r2 ?: return)
         val m = TITLE.find(panelText)
-        val plat = m?.groupValues?.get(2)?.replace("tik tok", "tiktok") ?: cardPlat
+        var plat = m?.groupValues?.get(2)?.replace("tik tok", "tiktok") ?: cardPlat
         val k = m?.groupValues?.get(1) ?: cardKind
-        val kind = if (k.startsWith("abonn") || k == "subscribe") "subscribe" else if (k.startsWith("comment")) "comment" else "like"
+        var kind = if (k.startsWith("abonn") || k == "subscribe") "subscribe" else if (k.startsWith("comment") || k == "comment") "comment" else if (k.isNotEmpty()) "like" else ""
+        if (plat.isEmpty() || kind.isEmpty()) { detect(panelText)?.let { if (plat.isEmpty()) plat = it.first; if (kind.isEmpty()) kind = it.second } }
         if (plat.isEmpty() || !NETS.contains(plat)) { status("réseau non reconnu"); cancelTask(); return }
         if (plat == "tiktok" && kind == "like") { status("J'aime TikTok ignoré"); cancelTask(); return }
         doTask(plat, kind)
@@ -364,7 +400,7 @@ class BotService : AccessibilityService() {
     // ---------------------------------------------------------------- une tâche complète
     private fun doTask(plat: String, kind: String) {
         status(NET_LABEL[plat] + " : démarrage")
-        for (i in 0 until 3) { findExact(root(), "commencer")?.let { click(it) }; sleep(80) }
+        for (i in 0 until 3) { findStart(root())?.let { click(it) }; sleep(120) }
         sleep(600)
 
         if (kind == "comment") {
@@ -373,7 +409,11 @@ class BotService : AccessibilityService() {
         }
 
         val host = SOCIAL_HOST[plat]!!
-        val link = waitFor(8000) { findLabel(root(), Regex(Regex.escape(host).replace("youtu", "youtu"))) }
+        val link = waitFor(10000) {
+            findLabel(root(), Regex(Regex.escape(host))) ?:
+            findLabel(root(), Regex("^(ouvrir|open|aller|acceder)( le| au)? ?(lien|profil|link|profile|video|publication|post)?")) ?:
+            findLabel(root(), Regex("(ouvrir|open) (le )?(lien|profil|link|profile)"))
+        }
         if (link == null) { status("lien introuvable → annulation"); cancelTask(); return }
         click(link)
 
