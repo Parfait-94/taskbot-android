@@ -1,9 +1,9 @@
 package com.taskbot.pr
 
 import android.app.Activity
-import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
@@ -16,7 +16,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** Écran de réglages du bot (limite, pause, durée) + démarrage */
+/** Écran de réglages du bot (durée, réseaux, limite, pause) + démarrage. Tout est aussi modifiable en direct dans la fenêtre flottante. */
 class MainActivity : Activity() {
     private val limEdits = HashMap<String, EditText>()
     private val pauEdits = HashMap<String, EditText>()
@@ -26,8 +26,9 @@ class MainActivity : Activity() {
     private lateinit var counters: TextView
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-
     private fun num(e: EditText, def: Int): Int = e.text.toString().trim().toIntOrNull() ?: def
+    private fun btn(text: String, onClick: () -> Unit): Button { val b = Button(this); b.text = text; b.isAllCaps = false; b.setOnClickListener { onClick() }; return b }
+    private fun head(text: String): TextView { val h = TextView(this); h.text = text; h.textSize = 18f; h.setPadding(0, dp(14), 0, dp(4)); return h }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,25 +40,22 @@ class MainActivity : Activity() {
         setContentView(scroll)
 
         val title = TextView(this)
-        title.text = "🤖 Task Bot PR Social"
-        title.textSize = 22f
+        title.text = "🤖 Task Bot PR Social — Android v1.0"
+        title.textSize = 21f
         root.addView(title)
+        val sub = TextView(this); sub.text = "Même fonctionnement que l'extension Edge v2.8.20"; sub.setTextColor(Color.DKGRAY); root.addView(sub)
 
         info = TextView(this)
         info.setPadding(0, dp(8), 0, dp(8))
         root.addView(info)
 
-        val bAcc = Button(this)
-        bAcc.text = "1) Activer le service d'accessibilité"
-        bAcc.setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        root.addView(bAcc)
+        root.addView(btn("1) Activer le service d'accessibilité") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) })
+        root.addView(btn("Android 13+ : « Autoriser les paramètres restreints »") {
+            val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")); startActivity(i)
+        })
+        root.addView(btn("Batterie : ne pas restreindre l'application") { try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {} })
 
-        val h = TextView(this)
-        h.text = "2) Réglages"
-        h.textSize = 18f
-        h.setPadding(0, dp(12), 0, dp(4))
-        root.addView(h)
-
+        root.addView(head("2) Réglages"))
         val rowDur = LinearLayout(this)
         rowDur.orientation = LinearLayout.HORIZONTAL
         rowDur.gravity = Gravity.CENTER_VERTICAL
@@ -69,7 +67,7 @@ class MainActivity : Activity() {
         root.addView(rowDur)
 
         val hdr = TextView(this)
-        hdr.text = "Réseau  •  Limite de tâches (0 = illimité)  •  Pause (min)"
+        hdr.text = "Réseau (coché = autorisé)  •  Limite de tâches (0 = sans limite)  •  Pause (min)"
         hdr.setPadding(0, dp(8), 0, dp(2))
         root.addView(hdr)
 
@@ -88,41 +86,21 @@ class MainActivity : Activity() {
             root.addView(row)
             checks[p] = cb; limEdits[p] = le; pauEdits[p] = pe
         }
+        root.addView(btn("Enregistrer les réglages") { save(); Toast.makeText(this, "Réglages enregistrés", Toast.LENGTH_SHORT).show() })
 
-        val bSave = Button(this)
-        bSave.text = "Enregistrer les réglages"
-        bSave.setOnClickListener { save(); Toast.makeText(this, "Réglages enregistrés", Toast.LENGTH_SHORT).show() }
-        root.addView(bSave)
-
-        val h3 = TextView(this)
-        h3.text = "3) Lancer"
-        h3.textSize = 18f
-        h3.setPadding(0, dp(12), 0, dp(4))
-        root.addView(h3)
-
-        val bStart = Button(this)
-        bStart.text = "▶ Démarrer et ouvrir pr.social dans Chrome"
-        bStart.setOnClickListener {
+        root.addView(head("3) Lancer"))
+        root.addView(btn("▶ Démarrer et ouvrir pr.social") {
             save()
             val svc = BotService.instance
-            if (svc == null) {
-                Toast.makeText(this, "Activez d'abord le service d'accessibilité (bouton 1)", Toast.LENGTH_LONG).show()
-            } else {
-                svc.startBot()
-                openPr()
-            }
-        }
-        root.addView(bStart)
-
-        val bStop = Button(this)
-        bStop.text = "■ Stop"
-        bStop.setOnClickListener { BotService.instance?.stopBot(true) }
-        root.addView(bStop)
-
-        val bReset = Button(this)
-        bReset.text = "↺ Remettre les compteurs à zéro"
-        bReset.setOnClickListener { Prefs.resetCounters(this); refresh() }
-        root.addView(bReset)
+            if (svc == null) Toast.makeText(this, "Activez d'abord le service d'accessibilité (bouton 1)", Toast.LENGTH_LONG).show()
+            else { svc.startBot(false); openPr() }
+        })
+        root.addView(btn("■ Stop") { BotService.instance?.stopBot(true) })
+        root.addView(btn("↺ Remettre les compteurs à zéro") {
+            val svc = BotService.instance
+            if (svc != null) Thread { svc.resetCounters() }.start() else Prefs.resetCounters(this, null, null)
+            refresh()
+        })
 
         counters = TextView(this)
         counters.setPadding(0, dp(12), 0, 0)
@@ -131,26 +109,29 @@ class MainActivity : Activity() {
         val help = TextView(this)
         help.setTextColor(Color.DKGRAY)
         help.setPadding(0, dp(16), 0, 0)
-        help.text = "Astuce : dans Réglages Android → Applications → Instagram / TikTok / YouTube → « Ouvrir par défaut », " +
-            "désactivez « Ouvrir les liens pris en charge », sinon les liens s'ouvrent dans l'application et non dans Chrome. " +
-            "Connectez-vous une fois à chaque réseau dans Chrome."
+        help.text = "Conseils :\n" +
+            "• Dans Chrome : menu ⋮ → « Version pour ordinateur » (coché). La page pr.social a alors la même disposition que sur PC (onglets réseaux à gauche, tâche à droite) : le bot la lit beaucoup mieux.\n" +
+            "• Connectez-vous une fois à pr.social, Instagram, TikTok, YouTube, Snapchat dans Chrome.\n" +
+            "• Réglages Android → Applications → Instagram / TikTok / YouTube → « Ouvrir par défaut » : désactivez « Ouvrir les liens pris en charge », sinon les liens s'ouvrent dans l'application et non dans Chrome.\n" +
+            "• Laissez l'écran allumé et le téléphone branché. Les captures sont dans Galerie > Pictures/TaskBot (supprimées après envoi).\n" +
+            "• La fenêtre flottante permet de cocher les réseaux, régler la limite (− / +), Démarrer, Stop et ↺ en direct."
         root.addView(help)
     }
 
     private fun openPr() {
-        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://pr.social/tasks"))
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(Cfg.LIST_URL))
         i.setPackage("com.android.chrome")
-        try { startActivity(i) } catch (e: Exception) {
-            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://pr.social/tasks")))
-        }
+        try { startActivity(i) } catch (e: Exception) { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Cfg.LIST_URL))) } catch (_: Exception) {} }
     }
 
     private fun save() {
         Prefs.setDurMin(this, num(durEdit, 1440).coerceAtLeast(1))
         for (p in NETS) {
-            Prefs.setEnabled(this, p, checks[p]!!.isChecked)
+            val on = checks[p]!!.isChecked
+            if (on != Prefs.enabled(this, p)) { Prefs.setUserOff(this, p, !on); Prefs.setAutoOff(this, p, false) }
+            Prefs.setEnabled(this, p, on)
             Prefs.setLimit(this, p, num(limEdits[p]!!, 0).coerceAtLeast(0))
-            Prefs.setPause(this, p, num(pauEdits[p]!!, 15).coerceAtLeast(1))
+            Prefs.setPause(this, p, num(pauEdits[p]!!, Cfg.DEFAULT_PAUSE_MIN).coerceAtLeast(1))
         }
     }
 
@@ -159,9 +140,11 @@ class MainActivity : Activity() {
         info.text = (if (on) "✅ Service d'accessibilité actif" else "⚠ Service d'accessibilité NON actif") +
             "\nStatut : " + Prefs.lastStatus(this)
         val sb = StringBuilder("Tâches finies :\n")
-        var tot = 0
-        for (p in NETS) { val t = Prefs.total(this, p); tot += t; sb.append(NET_LABEL[p]).append(" : ").append(t).append("   (lot ").append(Prefs.lot(this, p)).append(")\n") }
-        sb.append("Total : ").append(tot)
+        for (p in NETS) {
+            val lim = Prefs.limit(this, p)
+            sb.append(NET_LABEL[p]).append(" : ").append(Prefs.total(this, p)).append("   (lot ").append(Prefs.lot(this, p)).append("/").append(if (lim > 0) lim.toString() else "∞").append(")\n")
+        }
+        sb.append("Total : ").append(Prefs.doneAll(this)).append("   ·   Gagné : $").append(String.format(java.util.Locale.US, "%.4f", Prefs.gain(this)))
         counters.text = sb.toString()
     }
 
