@@ -1,0 +1,16 @@
+TASK BOT PR SOCIAL - application Android (v0.1, version de test)
+
+1) COMPILER L'APK (gratuit, dans le cloud)
+   - Créez un dépôt GitHub, envoyez-y tout le contenu de ce dossier (y compris le dossier .github).
+   - Onglet Actions > "build-apk" > Run workflow (ou il se lance après chaque envoi).
+   - Quand il est vert, ouvrez l'exécution > Artifacts > "taskbot-apk" > téléchargez > dézippez > app-debug.apk.
+2) INSTALLER : ouvrez l'apk sur le téléphone (autoriser les sources inconnues).
+3) ACTIVER LE SERVICE : ouvrez Task Bot > "Ouvrir réglages d'accessibilité" > Task Bot > activer.
+   Android 13+ : si bloqué, Paramètres > Applications > Task Bot > menu ⋮ > "Autoriser les paramètres restreints", puis réactiver.
+4) RÉGLER le bot (durée, réseaux, limites, pauses) > Enregistrer > "Démarrer et ouvrir pr.social dans Chrome".
+5) Une petite fenêtre "Task Bot" flotte au-dessus de Chrome (déplaçable) avec ▶ Démarrer / ■ Stop.
+CONSEILS
+ - Connectez-vous une fois à pr.social, Instagram, TikTok, YouTube, Snapchat dans Chrome.
+ - Dans Paramètres > Applications > Instagram/TikTok/YouTube > "Ouvrir par défaut" : désactivez "Ouvrir les liens pris en charge", pour que les liens restent dans Chrome.
+ - Android 11 minimum (capture d'écran par le service). Les captures vont dans Galerie > Pictures/TaskBot.
+ - Langue de Chrome/réseaux : français ou anglais.

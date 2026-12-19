@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="svc_desc">Permet au bot de lire pr.social et les réseaux sociaux dans le navigateur, de cliquer et de faire des captures d\'écran pour effectuer les tâches.</string>
+</resources>
